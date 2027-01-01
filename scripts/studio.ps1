@@ -5,9 +5,7 @@ Push-Location (Split-Path $PSScriptRoot)
 try {
     $project=(Get-Location).Path
     $manifest="$project/Cargo.toml"
-    try {
-        $engine=& ../database/scripts/version.ps1
-    } finally { Set-Location -LiteralPath $project }
+    $engine=& ./scripts/engine-version.ps1
     $metadata=cargo metadata --manifest-path $manifest --locked --offline --filter-platform x86_64-pc-windows-msvc --format-version 1 | ConvertFrom-Json
     if ($LASTEXITCODE) {throw 'Studio metadata failed'}
     $version=($metadata.packages | Where-Object name -eq 'eonloci-studio').version

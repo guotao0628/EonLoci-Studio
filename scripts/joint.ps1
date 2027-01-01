@@ -10,9 +10,7 @@ try {
         if ((Get-FileHash $file.FullName).Hash -ne (Get-FileHash (Join-Path $dbRoot $relative)).Hash){throw "Sample mismatch $relative"}
     }
     $manifest="$project/Cargo.toml"
-    try {
-        $engine=& ../database/scripts/version.ps1
-    } finally { Set-Location -LiteralPath $project }
+    $engine=& ./scripts/engine-version.ps1
     $studioVersion=(cargo metadata --locked --offline --manifest-path $manifest --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
     if ($LASTEXITCODE) {throw 'Studio metadata'}
     cargo fmt --manifest-path $manifest -- --check

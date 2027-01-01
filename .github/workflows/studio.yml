@@ -28,6 +28,16 @@ jobs:
           cargo fetch --locked --target x86_64-pc-windows-msvc
       - name: Check Studio
         run: cargo clippy --release --locked --offline --no-deps -- -D warnings
+      - name: Check independent product tags
+        run: |
+          $version=(cargo metadata --locked --no-deps --offline --format-version 1 | ConvertFrom-Json).packages[0].version
+          $null=./scripts/engine-version.ps1 -RefType tag -RefName "v$version"
+          try {
+            ./scripts/engine-version.ps1 -RefType tag -RefName 'v0.0.0-invalid'
+            throw 'Invalid tag accepted'
+          } catch {
+            if ($_.Exception.Message -cne 'Studio tag mismatch') { throw }
+          }
       - name: Verify CLI and desktop session
         run: ./scripts/joint.ps1
       - name: Verify ZIP and MSI
