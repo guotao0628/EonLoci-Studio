@@ -1,0 +1,53 @@
+name: Studio
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: EonLoci Studio
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: EonLoci Studio
+      - uses: actions/checkout@v4
+        with:
+          repository: guotao0628/EonLociDB
+          ref: 50520e23c7b18e26fa85be38b4683dd6d7cdf8db
+          path: database
+      - name: Fetch pinned dependencies
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+          cargo fetch --locked --manifest-path ../database/Cargo.toml
+          if ($LASTEXITCODE) { throw 'Database dependencies' }
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+      - name: Check Studio
+        run: cargo clippy --release --locked --offline --no-deps -- -D warnings
+      - name: Verify CLI and desktop session
+        run: ./scripts/joint.ps1
+      - name: Verify ZIP and MSI
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')
+        run: |
+          $version=(cargo metadata --no-deps --locked --offline --format-version 1 | ConvertFrom-Json).packages[0].version
+          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "release/v$version") { throw 'Stable version mismatch' }
+          $wix=Join-Path $env:RUNNER_TEMP 'wix314'
+          Invoke-WebRequest 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' -OutFile "$wix.zip"
+          if ((Get-FileHash "$wix.zip").Hash -ne '6AC824E1642D6F7277D0ED7EA09411A508F6116BA6FAE0AA5F2C7DAA2FF43D31') { throw 'WiX checksum mismatch' }
+          Expand-Archive "$wix.zip" $wix
+          ./scripts/studio.ps1 -WixBin $wix
+          ./scripts/msi-check.ps1 -Package (Get-Item target/EonLociStudio-*.msi).FullName
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/v')
+        with:
+          name: windows-bundle
+          retention-days: 3
+          path: |
+            EonLoci Studio/target/EonLociStudio-*.msi
+            EonLoci Studio/target/EonLociStudio-*.zip
+            EonLoci Studio/target/EonLociStudio-*-SHA256SUMS.txt
+          if-no-files-found: error
